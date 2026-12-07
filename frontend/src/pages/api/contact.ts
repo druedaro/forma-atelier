@@ -1,5 +1,4 @@
 import type { APIRoute } from 'astro';
-import { FieldValue } from 'firebase-admin/firestore';
 import { getAdminFirestore } from '../../lib/server/firebaseAdmin';
 import { ContactSchema } from '../../lib/server/schemas';
 import { sanitizeText } from '../../lib/security/sanitize';
@@ -36,7 +35,7 @@ export const POST: APIRoute = async ({ request }) => {
     );
   }
 
-  const adminDb = getAdminFirestore();
+  const adminDb = await getAdminFirestore();
   if (!adminDb) {
     console.error('[Contact] Firebase Admin is not configured');
     return new Response(JSON.stringify({ error: 'Contact service unavailable' }), {
@@ -46,6 +45,7 @@ export const POST: APIRoute = async ({ request }) => {
   }
 
   try {
+    const { FieldValue } = await import('firebase-admin/firestore');
     await adminDb.collection('contacts').add({
       name: sanitizeText(parsed.data.name, 120),
       email: sanitizeText(parsed.data.email, 254),

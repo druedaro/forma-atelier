@@ -134,7 +134,7 @@ export const POST: APIRoute = async ({ request }) => {
       updated: now,
     };
 
-    const adminDb = getAdminFirestore();
+    const adminDb = await getAdminFirestore();
     if (adminDb) {
       await adminDb.collection('orders').doc(paymentIntent.id).set(orderDoc, { merge: true });
     }
@@ -181,7 +181,7 @@ export const GET: APIRoute = async ({ request, url }) => {
   const uid = await verifyFirebaseIdToken(request.headers.get('authorization'));
   const hasValidReceiptToken = verifyOrderReceiptToken(id, token);
 
-  const adminDb = getAdminFirestore();
+  const adminDb = await getAdminFirestore();
   if (!adminDb) {
     return new Response(JSON.stringify({ error: 'Order store unavailable' }), {
       status: 503,

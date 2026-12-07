@@ -67,7 +67,7 @@ export const POST: APIRoute = async ({ request }) => {
     });
   }
 
-  const adminDb = getAdminFirestore();
+  const adminDb = await getAdminFirestore();
 
   try {
     if (event.type === 'payment_intent.succeeded') {

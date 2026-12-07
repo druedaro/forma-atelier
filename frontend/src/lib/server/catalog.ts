@@ -64,7 +64,7 @@ function findMockProduct(idOrSlug: string): Product | null {
  * to bundled catalog only when Firestore is unconfigured or empty).
  */
 export async function getCatalogProduct(idOrSlug: string): Promise<Product | null> {
-  const adminDb = getAdminFirestore();
+  const adminDb = await getAdminFirestore();
   if (adminDb) {
     try {
       const byId = await adminDb.collection('products').doc(idOrSlug).get();

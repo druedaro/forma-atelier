@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { generateKeyPairSync, createSign } from 'node:crypto';
 import Stripe from 'stripe';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,6 +10,7 @@ import {
 } from '../catalog';
 import { CreatePaymentIntentSchema, ContactSchema } from '../schemas';
 import { signOrderReceiptToken, verifyOrderReceiptToken } from '../receiptToken';
+import { verifyFirebaseIdToken } from '../firebaseAdmin';
 
 const mockPaymentIntentsCreate = vi.fn();
 const mockPaymentIntentsRetrieve = vi.fn();
@@ -253,6 +255,57 @@ describe('SSR API endpoints: create-payment-intent, stripe-webhook, orders', () 
     expect(verifyOrderReceiptToken('pi_3QTestOrder123', token, 1_000_500)).toBe(true);
     expect(verifyOrderReceiptToken('pi_3QOtherOrder999', token, 1_000_500)).toBe(false);
     expect(verifyOrderReceiptToken('pi_3QTestOrder123', token, 1_000_000 + 1000 * 60 * 60 * 25)).toBe(false);
+  });
+
+  it('verifies Firebase RS256 ID tokens cryptographically and rejects tampered/expired tokens', async () => {
+    process.env.FIREBASE_PROJECT_ID = 'forma-test-proj';
+    const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const pubPem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+
+    const signJwt = (header: object, payload: object) => {
+      const h = Buffer.from(JSON.stringify(header)).toString('base64url');
+      const p = Buffer.from(JSON.stringify(payload)).toString('base64url');
+      const s = createSign('RSA-SHA256').update(`${h}.${p}`).sign(privateKey).toString('base64url');
+      return `${h}.${p}.${s}`;
+    };
+
+    const now = Math.floor(Date.now() / 1000);
+    const validToken = signJwt(
+      { alg: 'RS256', kid: 'kid_1' },
+      {
+        aud: 'forma-test-proj',
+        iss: 'https://securetoken.google.com/forma-test-proj',
+        sub: 'user_abc_123',
+        iat: now - 10,
+        exp: now + 3600,
+      }
+    );
+
+    expect(await verifyFirebaseIdToken(`Bearer ${validToken}`, { kid_1: pubPem })).toBe('user_abc_123');
+
+    const expiredToken = signJwt(
+      { alg: 'RS256', kid: 'kid_1' },
+      {
+        aud: 'forma-test-proj',
+        iss: 'https://securetoken.google.com/forma-test-proj',
+        sub: 'user_abc_123',
+        iat: now - 7200,
+        exp: now - 10,
+      }
+    );
+    expect(await verifyFirebaseIdToken(`Bearer ${expiredToken}`, { kid_1: pubPem })).toBeNull();
+
+    const wrongAlgToken = signJwt(
+      { alg: 'none', kid: 'kid_1' },
+      {
+        aud: 'forma-test-proj',
+        iss: 'https://securetoken.google.com/forma-test-proj',
+        sub: 'user_abc_123',
+        iat: now - 10,
+        exp: now + 3600,
+      }
+    );
+    expect(await verifyFirebaseIdToken(`Bearer ${wrongAlgToken}`, { kid_1: pubPem })).toBeNull();
   });
 });
 
