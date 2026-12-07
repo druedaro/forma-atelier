@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useCartStore } from '../../lib/store/cartStore';
 import { Drawer } from './Drawer';
 import { Button } from './Button';
+import { sanitizeImageUrl } from '../../lib/security/sanitize';
 
 export function GlobalCart() {
   const { items, removeItem, updateQuantity, clearCart } = useCartStore();
@@ -34,10 +35,12 @@ export function GlobalCart() {
           </div>
         ) : (
           <div className="flex-1 flex flex-col gap-6 overflow-y-auto">
-            {items.map((item) => (
+            {items.map((item) => {
+              const safeImg = sanitizeImageUrl(item.product.images?.[0]);
+              return (
               <div key={item.id} className="flex gap-4 border-b border-linen pb-6 last:border-b-0">
                 <div className="w-24 aspect-[3/4] bg-smoke">
-                  <img src={item.product.images[0]} alt={item.product.name} className="w-full h-full object-cover" />
+                  {safeImg && <img src={safeImg} alt={item.product.name} className="w-full h-full object-cover" />}
                 </div>
                 <div className="flex-1 flex flex-col justify-between">
                   <div className="flex flex-col gap-1">
@@ -70,7 +73,8 @@ export function GlobalCart() {
                   </div>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
 

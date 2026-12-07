@@ -3,6 +3,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import { ProductDetail } from '../../components/product/ProductDetail';
 import { getProducts } from '../../lib/api/products';
 import { mockProducts } from '../../lib/mock/data';
+import { sanitizeImageUrl, sanitizeJsonLd, sanitizeSlug } from '../../lib/security/sanitize';
 
 export async function getStaticPaths() {
   let products = await getProducts();
@@ -34,22 +35,25 @@ if (!product) {
   return Astro.redirect('/404');
 }
 
-const productSchema = JSON.stringify({
+const safeImage = sanitizeImageUrl(product.images?.[0]);
+const safeSlug = sanitizeSlug(product.slug) || sanitizeSlug(product.id);
+
+const productSchema = sanitizeJsonLd({
   "@context": "https://schema.org/",
   "@type": "Product",
   "name": product.name,
-  "image": product.images[0] ? `https://forma-atelier-bcn.vercel.app${product.images[0]}` : undefined,
+  "image": safeImage ? new URL(safeImage, "https://forma-atelier-bcn.vercel.app").toString() : undefined,
   "description": product.description,
   "sku": product.id,
   "offers": {
     "@type": "Offer",
-    "url": `https://forma-atelier-bcn.vercel.app/products/${product.slug}`,
+    "url": `https://forma-atelier-bcn.vercel.app/products/${safeSlug}`,
     "priceCurrency": "EUR",
     "price": product.price,
     "availability": product.available ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
     "itemCondition": "https://schema.org/NewCondition"
   }
-});
+}) ?? undefined;
 ---
 
 <BaseLayout 

@@ -52,8 +52,8 @@ const campaignDescription = look.manifesto
 
         <div class="mt-16 text-ivory">
           <button 
+            id="campaign-scroll-btn"
             type="button"
-            onclick="window.scrollBy({ top: window.innerHeight, behavior: 'smooth' })"
             class="flex flex-col items-center gap-6 hover:text-stone transition-colors duration-400 group"
           >
             <span class="font-body text-[10px] uppercase tracking-widest">Ver Prendas</span>
@@ -100,3 +100,16 @@ const campaignDescription = look.manifesto
     )}
   </main>
 </BaseLayout>
+
+<script>
+  function initCampaignScroll() {
+    const btn = document.getElementById('campaign-scroll-btn');
+    if (!btn || btn.dataset.bound === 'true') return;
+    btn.dataset.bound = 'true';
+    btn.addEventListener('click', () => {
+      window.scrollBy({ top: window.innerHeight, behavior: 'smooth' });
+    });
+  }
+  document.addEventListener('astro:page-load', initCampaignScroll);
+  initCampaignScroll();
+</script>

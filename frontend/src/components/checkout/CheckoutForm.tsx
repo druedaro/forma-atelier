@@ -4,9 +4,12 @@ import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-
 import { useCartStore } from '../../lib/store/cartStore';
 import { Button } from '../ui/Button';
 import { createOrder } from '../../lib/api/orders';
+import { auth } from '../../lib/firebase';
+import { sanitizeImageUrl } from '../../lib/security/sanitize';
 import type { CartItem } from '../../lib/types';
 
-const STRIPE_PK = import.meta.env.PUBLIC_STRIPE_KEY ?? '';
+const rawStripePk = import.meta.env.PUBLIC_STRIPE_KEY ?? '';
+const STRIPE_PK = rawStripePk.startsWith('pk_') ? rawStripePk : '';
 const stripePromise = STRIPE_PK ? loadStripe(STRIPE_PK) : null;
 
 const stripeAppearance = {
@@ -106,9 +109,6 @@ function CheckoutInner({ form, onChange, items, total, shipping, grandTotal }: I
       try {
         const order = await createOrder({
           email: form.email,
-          items,
-          total: grandTotal,
-          shipping,
           paymentIntentId: paymentIntent.id,
           shipping_name: `${form.firstName} ${form.lastName}`.trim(),
           shipping_address: form.address,
@@ -120,7 +120,7 @@ function CheckoutInner({ form, onChange, items, total, shipping, grandTotal }: I
         console.warn('[Checkout] Order save failed after payment:', err);
       }
 
-      window.location.href = `/success?payment_intent=${paymentIntent.id}&redirect_status=succeeded`;
+      window.location.href = `/success?payment_intent=${encodeURIComponent(paymentIntent.id)}&redirect_status=succeeded`;
     }
   };
 
@@ -217,10 +217,16 @@ function CheckoutInner({ form, onChange, items, total, shipping, grandTotal }: I
           <h2 className="font-display text-xl uppercase tracking-widest text-noir mb-6">Tu Pedido</h2>
 
           <div className="flex flex-col gap-4 mb-8 max-h-[40vh] overflow-y-auto pr-2">
-            {items.map((item) => (
+            {items.map((item) => {
+              const safeImg = sanitizeImageUrl(item.product.images?.[0]);
+              return (
               <div key={item.id} className="flex gap-4">
                 <div className="w-16 aspect-[3/4] bg-smoke flex-shrink-0">
-                  <img src={item.product.images[0]} alt={item.product.name} className="w-full h-full object-cover" />
+                  {safeImg ? (
+                    <img src={safeImg} alt={item.product.name} className="w-full h-full object-cover" />
+                  ) : (
+                    <div className="w-full h-full bg-[#E8DDD0]" />
+                  )}
                 </div>
                 <div className="flex-1 flex flex-col justify-center">
                   <h3 className="font-display text-sm uppercase tracking-widest text-noir">{item.product.name}</h3>
@@ -232,7 +238,8 @@ function CheckoutInner({ form, onChange, items, total, shipping, grandTotal }: I
                   {(item.product.price * item.quantity).toFixed(2)} €
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
 
           <div className="flex flex-col gap-3 mb-6 font-body text-sm tracking-wider border-t border-[#E8DDD0] pt-6">
@@ -282,6 +289,7 @@ export function CheckoutForm() {
   const { items } = useCartStore();
   const [mounted, setMounted] = useState(false);
   const [clientSecret, setClientSecret] = useState<string | null>(null);
+  const [serverSummary, setServerSummary] = useState<{ subtotal: number; shipping: number; total: number } | null>(null);
   const [initError, setInitError] = useState<string | null>(null);
   const [form, setForm] = useState<FormData>({
     firstName: '', lastName: '', email: '', address: '', city: '', zip: '',
@@ -289,25 +297,56 @@ export function CheckoutForm() {
 
   useEffect(() => { setMounted(true); }, []);
 
-  const total = items.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
-  const shipping = total > 0 ? (total > 200 ? 0 : 15) : 0;
-  const grandTotal = total + shipping;
+  const fallbackTotal = items.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
+  const fallbackShipping = fallbackTotal > 0 ? (fallbackTotal > 200 ? 0 : 15) : 0;
+  const total = serverSummary?.subtotal ?? fallbackTotal;
+  const shipping = serverSummary?.shipping ?? fallbackShipping;
+  const grandTotal = serverSummary?.total ?? (fallbackTotal + fallbackShipping);
 
   useEffect(() => {
-    if (!mounted || items.length === 0 || grandTotal <= 0) return;
+    if (!mounted || !STRIPE_PK || items.length === 0) return;
 
-    fetch('/api/create-payment-intent', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ items, shipping, amount: Math.round(grandTotal * 100) }),
-    })
-      .then((response) => response.json())
-      .then((data) => {
-        if (data.clientSecret) setClientSecret(data.clientSecret);
-        else setInitError('No se pudo inicializar el pago.');
-      })
-      .catch(() => setInitError('Error de conexión. Por favor, recarga la página.'));
-  }, [mounted, items.length, grandTotal]);
+    let cancelled = false;
+    (async () => {
+      try {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        try {
+          const idToken = await auth?.currentUser?.getIdToken?.();
+          if (idToken) headers.Authorization = `Bearer ${idToken}`;
+        } catch {
+          // Proceed as guest
+        }
+
+        const response = await fetch('/api/create-payment-intent', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            items: items.map((item) => ({
+              productId: item.product.id,
+              size: item.size,
+              quantity: item.quantity,
+            })),
+          }),
+        });
+        const data = await response.json();
+        if (cancelled) return;
+        if (response.ok && data.clientSecret) {
+          setClientSecret(data.clientSecret);
+          if (data.summary) setServerSummary(data.summary);
+        } else {
+          setInitError('No se pudo inicializar el pago.');
+        }
+      } catch {
+        if (!cancelled) {
+          setInitError('Error de conexión. Por favor, recarga la página.');
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [mounted, items]);
 
   const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     setForm((previous) => ({ ...previous, [event.target.name]: event.target.value }));

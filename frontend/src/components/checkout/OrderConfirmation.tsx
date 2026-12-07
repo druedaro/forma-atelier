@@ -1,5 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { getOrder } from '../../lib/api/orders';
+import {
+  isValidOrderId,
+  isValidPaymentIntentId,
+  sanitizeImageUrl,
+} from '../../lib/security/sanitize';
 import type { Order } from '../../lib/types';
 
 function Skeleton({ className = '' }: { className?: string }) {
@@ -28,7 +33,7 @@ export function OrderConfirmation() {
     }
 
 
-    if (paymentIntent) {
+    if (paymentIntent && isValidPaymentIntentId(paymentIntent)) {
       setPaymentRef('#FA-' + paymentIntent.slice(-8).toUpperCase());
     } else {
       setPaymentRef('#FA-' + Math.floor(Math.random() * 90000 + 10000));
@@ -36,7 +41,7 @@ export function OrderConfirmation() {
 
 
     const orderId = sessionStorage.getItem('forma_order_id');
-    if (!orderId) {
+    if (!orderId || !isValidOrderId(orderId)) {
       setLoading(false);
       return;
     }
@@ -46,6 +51,7 @@ export function OrderConfirmation() {
         setOrder(data);
 
         sessionStorage.removeItem('forma_order_id');
+        sessionStorage.removeItem('forma_order_token');
 
         try {
           localStorage.removeItem('forma-atelier-cart');
@@ -115,12 +121,14 @@ export function OrderConfirmation() {
 
 
           <div className="flex flex-col gap-5 mb-6">
-            {(order.items as any[]).map((item: any, i: number) => (
+            {(order.items as any[]).map((item: any, i: number) => {
+              const safeImage = sanitizeImageUrl(item.image);
+              return (
               <div key={i} className="flex gap-4 items-center">
                 <div className="w-14 aspect-[3/4] bg-smoke flex-shrink-0 overflow-hidden">
-                  {item.image ? (
+                  {safeImage ? (
                     <img
-                      src={item.image}
+                      src={safeImage}
                       alt={item.productName}
                       className="w-full h-full object-cover"
                       loading="lazy"
@@ -141,7 +149,8 @@ export function OrderConfirmation() {
                   {(item.price * item.quantity).toFixed(2)} €
                 </p>
               </div>
-            ))}
+              );
+            })}
           </div>
 
 

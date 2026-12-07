@@ -1,4 +1,6 @@
 ---
+import { sanitizeImageUrl, sanitizeJsonLd } from '../../lib/security/sanitize';
+
 export interface Props {
   title?: string;
   description?: string;
@@ -15,8 +17,10 @@ const {
   schema
 } = Astro.props;
 
+const safeImagePath = sanitizeImageUrl(image) || "/assets/photo-1490481651871-ab68de25d43d.avif";
+const safeSchema = schema ? sanitizeJsonLd(schema) : null;
 const canonicalURL = new URL(Astro.url.pathname, Astro.site);
-const ogImage = new URL(image, Astro.site);
+const ogImage = new URL(safeImagePath, Astro.site);
 ---
 
 <title>{title}</title>
@@ -36,7 +40,7 @@ const ogImage = new URL(image, Astro.site);
 <meta name="twitter:description" content={description} />
 <meta name="twitter:image" content={ogImage} />
 
-{schema && <script type="application/ld+json" set:html={schema} />}
+{safeSchema && <script type="application/ld+json" set:html={safeSchema} />}
 
 <script type="application/ld+json">
 {
