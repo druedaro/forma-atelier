@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useCartStore } from '../../lib/store/cartStore';
 import { Button } from '../ui/Button';
+import { sanitizeImageUrl, sanitizeSlug } from '../../lib/security/sanitize';
 
 export function CartPageContent() {
   const { items, removeItem, updateQuantity } = useCartStore();
@@ -33,20 +34,26 @@ export function CartPageContent() {
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-24">
 
       <div className="lg:col-span-8 flex flex-col gap-8">
-        {items.map((item) => (
+        {items.map((item) => {
+          const safeSlug = sanitizeSlug(item.product.slug) || sanitizeSlug(item.product.id);
+          const safeImg = sanitizeImageUrl(item.product.images?.[0]);
+          const productHref = safeSlug ? `/products/${safeSlug}` : '#';
+          return (
           <div key={item.id} className="flex gap-6 lg:gap-8 pb-8 border-b border-[#E8DDD0] last:border-b-0">
-            <a href={`/products/${item.product.slug || item.product.id}`} className="w-32 lg:w-48 aspect-[3/4] bg-smoke flex-shrink-0 block group">
-              <img 
-                src={item.product.images[0]} 
-                alt={item.product.name} 
-                className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" 
-              />
+            <a href={productHref} className="w-32 lg:w-48 aspect-[3/4] bg-smoke flex-shrink-0 block group">
+              {safeImg && (
+                <img 
+                  src={safeImg} 
+                  alt={item.product.name} 
+                  className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" 
+                />
+              )}
             </a>
 
             <div className="flex-1 flex flex-col justify-between py-2">
               <div className="flex flex-col gap-2">
                 <div className="flex justify-between items-start gap-4">
-                  <a href={`/products/${item.product.slug || item.product.id}`} className="hover:opacity-70 transition-opacity">
+                  <a href={productHref} className="hover:opacity-70 transition-opacity">
                     <h3 className="font-display text-base md:text-lg uppercase tracking-widest text-noir">{item.product.name}</h3>
                   </a>
                   <button 
@@ -85,7 +92,8 @@ export function CartPageContent() {
               </div>
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
 
 

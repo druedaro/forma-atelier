@@ -1,28 +1,56 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
 
-    // Products: public read-only
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Products: public read-only catalog; writes restricted to Admin SDK
     match /products/{productId} {
       allow read: if true;
       allow write: if false;
     }
 
-    // Wishlists: each user can only read/write their own subcollection
-    match /wishlists/{userId}/items/{productId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+    // User profiles and private subcollections: strict UID isolation
+    match /users/{userId} {
+      allow read, write: if isOwner(userId);
+
+      match /{document=**} {
+        allow read, write: if isOwner(userId);
+      }
     }
 
-    // Orders: anyone can create (guest checkout), no public read/delete
+    // Wishlists: strict UID isolation with item schema validation
+    match /wishlists/{userId} {
+      allow read, write: if isOwner(userId);
+
+      match /items/{productId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && request.resource.data.keys().hasOnly(['addedAt'])
+          && request.resource.data.addedAt is string;
+      }
+    }
+
+    // Orders: created/updated exclusively by server Admin SDK (Stripe checkout/webhook);
+    // authenticated users may only read orders belonging to their UID
     match /orders/{orderId} {
-      allow create: if true;
-      allow read, update, delete: if false;
+      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create, update, delete: if false;
     }
 
-    // Contacts: anyone can submit contact form, no public read/delete
+    // Contacts: written exclusively by server Admin SDK via /api/contact
     match /contacts/{contactId} {
-      allow create: if true;
-      allow read, update, delete: if false;
+      allow read, write: if false;
+    }
+
+    // Deny-by-default for all other collections
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

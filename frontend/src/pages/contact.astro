@@ -86,9 +86,6 @@ import { Button } from '../components/ui/Button';
 </BaseLayout>
 
 <script>
-  import { db } from '../lib/firebase';
-  import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
-
   function initContactForm() {
     const form = document.getElementById('contact-form') as HTMLFormElement;
     const successMsg = document.getElementById('form-success');
@@ -110,33 +107,29 @@ import { Button } from '../components/ui/Button';
       if (errorMsg) errorMsg.classList.add('hidden');
 
       const formData = new FormData(form);
-      const data = Object.fromEntries(formData);
-      
-      const sanitize = (str: string) => {
-        const div = document.createElement('div');
-        div.textContent = str;
-        return div.innerHTML;
+      const payload = {
+        name: String(formData.get('name') ?? '').trim(),
+        email: String(formData.get('email') ?? '').trim(),
+        subject: String(formData.get('subject') ?? '').trim(),
+        message: String(formData.get('message') ?? '').trim(),
       };
 
-      const sanitizedData = {
-        name: sanitize((data.name as string) || ''),
-        email: sanitize((data.email as string) || ''),
-        subject: sanitize((data.subject as string) || ''),
-        message: sanitize((data.message as string) || ''),
-        createdAt: serverTimestamp()
-      };
-      
       try {
-        if (db) {
-          await addDoc(collection(db, 'contacts'), sanitizedData);
+        const response = await fetch('/api/contact', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+
+        if (!response.ok) {
+          throw new Error('Failed to send contact message');
         }
-        
+
         if (successMsg) {
           successMsg.classList.remove('hidden');
         }
         form.reset();
-      } catch (error) {
-        console.error('Error enviando mensaje:', error);
+      } catch {
         if (errorMsg) {
           errorMsg.classList.remove('hidden');
         }

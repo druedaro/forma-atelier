@@ -4,6 +4,7 @@ import { getWishlistProducts } from '../../lib/api/wishlist';
 import { gsap } from 'gsap';
 import { Button } from '../ui/Button';
 import type { Product } from '../../lib/types';
+import { sanitizeImageUrl, sanitizeSlug } from '../../lib/security/sanitize';
 
 export function WishlistDrawer() {
   const { isWishlistOpen, closeWishlist, items, removeItem } = useWishlistStore();
@@ -80,14 +81,19 @@ export function WishlistDrawer() {
               </Button>
             </div>
           ) : (
-            products.map((product) => (
+            products.map((product) => {
+              const safeImg = sanitizeImageUrl(product.images?.[0]);
+              const safeSlug = sanitizeSlug(product.slug) || sanitizeSlug(product.id);
+              return (
               <div key={product.id} className="flex gap-6 group">
                 <div className="w-24 h-32 flex-shrink-0 bg-smoke overflow-hidden">
-                  <img 
-                    src={product.images[0]} 
-                    alt={product.name} 
-                    className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-                  />
+                  {safeImg && (
+                    <img 
+                      src={safeImg} 
+                      alt={product.name} 
+                      className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                    />
+                  )}
                 </div>
                 <div className="flex flex-col justify-center gap-2 flex-1">
                   <h3 className="font-body text-xs uppercase tracking-widest text-noir font-medium">
@@ -97,7 +103,7 @@ export function WishlistDrawer() {
 
                   <div className="mt-4 flex gap-4">
                     <a 
-                      href={`/products/${product.slug}`}
+                      href={safeSlug ? `/products/${safeSlug}` : '#'}
                       className="font-body text-[10px] uppercase tracking-widest text-gold hover:text-noir transition-colors"
                       data-cursor="expand"
                     >
@@ -113,7 +119,8 @@ export function WishlistDrawer() {
                   </div>
                 </div>
               </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>

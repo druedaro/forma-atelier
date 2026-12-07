@@ -7,6 +7,7 @@ import { SizeGuide } from './SizeGuide';
 import { initTextReveal } from '../../animations/textReveal';
 import { useCartStore } from '../../lib/store/cartStore';
 import { WishlistButton } from '../wishlist/WishlistButton';
+import { sanitizeImageUrl } from '../../lib/security/sanitize';
 
 export interface ProductDetailProps {
   product: Product;
@@ -33,17 +34,21 @@ export function ProductDetail({ product }: ProductDetailProps) {
       <div className="max-w-[1920px] mx-auto flex flex-col lg:flex-row gap-16 lg:gap-24 relative">
 
         <div className="flex-1 flex flex-col gap-8 lg:gap-16">
-          {product.images.map((img, idx) => (
-            <div key={idx} className="w-full aspect-[3/4] bg-smoke">
-              <img 
-                src={img} 
-                alt={`${product.name} detail ${idx + 1}`} 
-                className="w-full h-full object-cover"
-                fetchPriority={idx === 0 ? "high" : "auto"}
-                loading={idx === 0 ? "eager" : "lazy"}
-              />
-            </div>
-          ))}
+          {product.images.map((img, idx) => {
+            const safeImg = sanitizeImageUrl(img);
+            if (!safeImg) return null;
+            return (
+              <div key={idx} className="w-full aspect-[3/4] bg-smoke">
+                <img 
+                  src={safeImg} 
+                  alt={`${product.name} detail ${idx + 1}`} 
+                  className="w-full h-full object-cover"
+                  fetchPriority={idx === 0 ? "high" : "auto"}
+                  loading={idx === 0 ? "eager" : "lazy"}
+                />
+              </div>
+            );
+          })}
         </div>
 
         <div className="w-full lg:w-[400px] xl:w-[500px] 2xl:w-[600px] flex-shrink-0 xl:pr-16 2xl:pr-32">

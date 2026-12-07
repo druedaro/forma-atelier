@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import type { Product } from '../../lib/types';
 import { Badge } from '../ui/Badge';
 import { WishlistButton } from '../wishlist/WishlistButton';
+import { sanitizeImageUrl, sanitizeSlug } from '../../lib/security/sanitize';
 
 export interface ProductCardProps {
   product: Product;
@@ -9,12 +10,13 @@ export interface ProductCardProps {
 
 export function ProductCard({ product }: ProductCardProps) {
   const [isHovered, setIsHovered] = useState(false);
-  const mainImage = product.images[0];
-  const hoverImage = product.images[1] || mainImage;
+  const mainImage = sanitizeImageUrl(product.images?.[0]);
+  const hoverImage = sanitizeImageUrl(product.images?.[1]) || mainImage;
+  const safeSlug = sanitizeSlug(product.slug) || sanitizeSlug(product.id);
 
   return (
     <a
-      href={`/products/${product.slug}`}
+      href={safeSlug ? `/products/${safeSlug}` : '#'}
       className="group flex flex-col gap-0"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
